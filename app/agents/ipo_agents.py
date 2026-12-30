@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -52,7 +53,7 @@ def discovery_node(state: dict) -> dict:
     for query in DISCOVERY_QUERIES:
         searches.append({"query": query, "result": search_web(query)})
 
-    today = date.today()
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
     prompt = f"""
 Today is {today.isoformat()} (India).
 Find Indian IPOs (Mainboard and SME) whose subscription window is open TODAY.
@@ -110,10 +111,21 @@ Search results:
 
 
 def analyse_one_ipo(ipo: dict) -> dict:
+    company = ipo.get("company_name", "Unknown")
+    evidence_queries = [
+        f'"{company}" IPO RHP revenue profit loss balance sheet cash flow debt ROE ROCE',
+        f'"{company}" IPO valuation EPS P/E price band issue price RHP financial statements',
+    ]
+    evidence = []
+    for query in evidence_queries:
+        evidence.append({"query": query, "result": search_web(query)})
+
     prompt = f"""
-Analyse this Indian IPO using the supplied IPO details and available public
-information. Do not invent financial figures, valuation multiples, dates or
-management facts. Unknown values must be null and listed in data_gaps.
+Analyse this Indian IPO using the IPO details and the attached search evidence.
+Prefer issuer RHP/DRHP, audited financial statements, NSE/BSE and SEBI sources.
+Do not invent financial figures, valuation multiples, dates or management facts.
+If a figure is not supported by the evidence, return null and list it in
+data_gaps. Cite URLs that actually appear in the supplied evidence.
 
 Return valid JSON only:
 {{
@@ -131,18 +143,25 @@ Return valid JSON only:
  "summary":"brief evidence-based assessment"
 }}
 Category scores must be 0-100 or null when evidence is insufficient.
+A high score must be supported by positive evidence, not simply lack of negatives.
 Do not confuse listing-gain speculation with fundamental attractiveness.
+
 IPO details:
 {json.dumps(ipo, ensure_ascii=False)}
+
+Search evidence:
+{json.dumps(evidence, ensure_ascii=False, default=str)[:45000]}
 """
     response = get_llm().invoke([
-        SystemMessage(content="You are a cautious IPO fundamental analyst. Separate sourced facts from interpretation."),
+        SystemMessage(content="You are a cautious IPO fundamental analyst. Separate sourced facts from interpretation and never fabricate data."),
         HumanMessage(content=prompt),
     ])
     analysis = extract_json(content_to_text(response.content))
     analysis["score_result"] = calculate_ipo_score(analysis.get("category_scores", {}))
     analysis["positives"] = (analysis.get("positives") or [])[:3]
     analysis["negatives"] = (analysis.get("negatives") or [])[:3]
+    analysis["sources_used"] = list(dict.fromkeys(analysis.get("sources_used") or []))
+    analysis["evidence_searches"] = len(evidence_queries)
     return analysis
 
 
