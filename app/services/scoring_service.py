@@ -10,29 +10,32 @@ WEIGHTS = {
 
 
 def calculate_ipo_score(category_scores: dict) -> dict:
-    weighted_total = 0.0
+    weighted_sum = 0.0
     available_weight = 0
 
     for category, weight in WEIGHTS.items():
-        value = category_scores.get(category)
-        if value is None:
+        raw = (category_scores or {}).get(category)
+        if raw is None:
             continue
         try:
-            value = max(0.0, min(100.0, float(value)))
+            score = float(raw)
         except (TypeError, ValueError):
             continue
-        weighted_total += value * weight / 100
+        if not 0 <= score <= 100:
+            continue
+        weighted_sum += score * weight
         available_weight += weight
 
-    if available_weight == 0:
-        return {"score": None, "coverage": 0, "assessment": "Insufficient data"}
+    if available_weight < 50:
+        return {
+            "score": None,
+            "coverage": available_weight,
+            "assessment": "Insufficient data",
+            "weights": WEIGHTS,
+        }
 
-    score = weighted_total / (available_weight / 100)
-    coverage = available_weight
-
-    if coverage < 50:
-        assessment = "Insufficient data"
-    elif score >= 80:
+    score = weighted_sum / available_weight
+    if score >= 80:
         assessment = "Strong fundamentals"
     elif score >= 65:
         assessment = "Attractive"
@@ -45,6 +48,7 @@ def calculate_ipo_score(category_scores: dict) -> dict:
 
     return {
         "score": round(score, 1),
-        "coverage": coverage,
+        "coverage": available_weight,
         "assessment": assessment,
+        "weights": WEIGHTS,
     }
