@@ -34,7 +34,7 @@ if scan:
         with st.status("Running discovery and analysis...", expanded=True) as status:
             st.write("Searching Mainboard and SME IPO listings...")
             result = ipo_graph.invoke({})
-            st.write(f"Verified open candidates: {len(result.get('ipos', []))}")
+            st.write(f"Date-checked open candidates: {len(result.get('ipos', []))}")
             st.write("Analysing available fundamentals, valuation and risks...")
             status.update(label="Scan completed", state="complete")
         st.session_state.ipo_scan_result = result
@@ -46,7 +46,7 @@ if scan:
 result = st.session_state.ipo_scan_result
 if result is not None:
     st.caption(f"Last scan: {st.session_state.get('scan_time', 'Unknown')}")
-    st.metric("Verified active IPOs", len(result.get("ipos", [])))
+    st.metric("Date-checked active IPO candidates", len(result.get("ipos", [])))
     render_results(result.get("analysed_ipos", []))
 
     failures = result.get("analysis_failures", [])
